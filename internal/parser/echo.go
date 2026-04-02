@@ -100,6 +100,13 @@ func (p *EchoParser) Parse(filename string, content []byte) ParseResult {
 	return result
 }
 
+// Pre-compiled patterns for Echo normalization and handler extraction.
+var (
+	echoParamPattern   = regexp.MustCompile(`:([a-zA-Z_]\w*)`)
+	echoWildPattern    = regexp.MustCompile(`\*([a-zA-Z_]\w*)`)
+	echoHandlerPattern = regexp.MustCompile(`\s*,\s*([a-zA-Z_][\w.]*(?:\.\w+)*)`)
+)
+
 // normalizeEchoPattern converts Echo params to canonical form.
 // :id -> {id}, *path -> {path}
 func normalizeEchoPattern(pattern string) string {
@@ -110,14 +117,15 @@ func normalizeEchoPattern(pattern string) string {
 	if len(pattern) > 1 && strings.HasSuffix(pattern, "/") {
 		pattern = strings.TrimRight(pattern, "/")
 	}
+	if pattern == "" {
+		pattern = "/"
+	}
 
 	// :param -> {param}
-	re := regexp.MustCompile(`:([a-zA-Z_]\w*)`)
-	pattern = re.ReplaceAllString(pattern, "{$1}")
+	pattern = echoParamPattern.ReplaceAllString(pattern, "{$1}")
 
 	// *param -> {param}
-	reWild := regexp.MustCompile(`\*([a-zA-Z_]\w*)`)
-	pattern = reWild.ReplaceAllString(pattern, "{$1}")
+	pattern = echoWildPattern.ReplaceAllString(pattern, "{$1}")
 
 	return pattern
 }
@@ -129,8 +137,7 @@ func extractEchoHandler(line, matchPrefix string) string {
 		return ""
 	}
 	rest := line[idx+len(matchPrefix):]
-	re := regexp.MustCompile(`\s*,\s*([a-zA-Z_][\w.]*(?:\.\w+)*)`)
-	m := re.FindStringSubmatch(rest)
+	m := echoHandlerPattern.FindStringSubmatch(rest)
 	if len(m) > 1 {
 		return m[1]
 	}

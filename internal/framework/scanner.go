@@ -85,7 +85,27 @@ func Scan(cfg ScanConfig) (ScanResult, error) {
 		}
 	}
 
+	// maxFileSize limits individual file reads to 10MB to prevent OOM.
+	const maxFileSize = 10 * 1024 * 1024
+
 	for _, f := range files {
+		// Check file size before reading
+		info, err := os.Stat(f)
+		if err != nil {
+			result.Errors = append(result.Errors, parser.ParseError{
+				File:    f,
+				Message: fmt.Sprintf("cannot stat: %v", err),
+			})
+			continue
+		}
+		if info.Size() > maxFileSize {
+			result.Errors = append(result.Errors, parser.ParseError{
+				File:    f,
+				Message: fmt.Sprintf("file too large (%d bytes, max %d)", info.Size(), maxFileSize),
+			})
+			continue
+		}
+
 		content, err := os.ReadFile(f)
 		if err != nil {
 			result.Errors = append(result.Errors, parser.ParseError{

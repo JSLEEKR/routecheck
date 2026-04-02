@@ -36,10 +36,14 @@ func (p *ChiParser) Parse(filename string, content []byte) ParseResult {
 	var result ParseResult
 	lines := strings.Split(string(content), "\n")
 
-	// Track nested Route() groups by analyzing braces
-	var prefixStack []string
-	braceCount := 0
-	braceAtPrefix := map[int]bool{} // brace depth when a Route() was opened
+	// Track nested Route() groups by analyzing braces.
+	// Each entry records the prefix and the brace depth at the point of opening.
+	type groupEntry struct {
+		prefix   string
+		braceAt  int // brace depth BEFORE processing the Route() line
+	}
+	var groupStack []groupEntry
+	braceDepth := 0
 
 	for i, line := range lines {
 		lineNum := i + 1
@@ -49,27 +53,38 @@ func (p *ChiParser) Parse(filename string, content []byte) ParseResult {
 			continue
 		}
 
-		// Check for Route() group openings
+		// Snapshot brace depth before processing this line
+		prevDepth := braceDepth
+
+		// Check for Route() group openings — must happen before brace counting
+		// so we record the depth *before* the opening brace on this line.
 		gm := chiGroupPattern.FindStringSubmatch(line)
-		if gm != nil && gm[2] == "Route" {
-			prefixStack = append(prefixStack, gm[3])
-			braceAtPrefix[braceCount+strings.Count(line, "{")] = true
+		isRouteGroup := gm != nil && gm[2] == "Route"
+
+		// Count braces for tracking group nesting.
+		// Only count braces outside of string literals and route pattern params.
+		// Use a simplified approach: count structural braces.
+		openBraces := countStructuralBraces(line, '{')
+		closeBraces := countStructuralBraces(line, '}')
+		braceDepth += openBraces - closeBraces
+
+		if isRouteGroup {
+			groupStack = append(groupStack, groupEntry{
+				prefix:  gm[3],
+				braceAt: prevDepth,
+			})
 		}
 
-		// Count braces for tracking group nesting
-		openBraces := strings.Count(line, "{")
-		closeBraces := strings.Count(line, "}")
-		braceCount += openBraces - closeBraces
-
-		// Pop prefix stack on group close
-		if closeBraces > 0 && len(prefixStack) > 0 {
-			// Simplified: pop when brace count drops
-			if braceCount < len(prefixStack) {
-				prefixStack = prefixStack[:braceCount]
-			}
+		// Pop group stack: if brace depth has dropped to or below the depth
+		// at which a group was opened, the group's closure is complete.
+		for len(groupStack) > 0 && braceDepth <= groupStack[len(groupStack)-1].braceAt {
+			groupStack = groupStack[:len(groupStack)-1]
 		}
 
-		currentPrefix := strings.Join(prefixStack, "")
+		currentPrefix := ""
+		for _, g := range groupStack {
+			currentPrefix += g.prefix
+		}
 
 		// Match standard method routes: r.Get("/path", handler)
 		m := chiPatterns[0].FindAllStringSubmatch(line, -1)
@@ -122,6 +137,12 @@ func (p *ChiParser) Parse(filename string, content []byte) ParseResult {
 	return result
 }
 
+// Pre-compiled patterns for Chi normalization and handler extraction.
+var (
+	chiConstraintPattern = regexp.MustCompile(`\{(\w+):[^}]+\}`)
+	chiHandlerPattern    = regexp.MustCompile(`\s*,\s*([a-zA-Z_][\w.]*(?:\.\w+)*)`)
+)
+
 // normalizeChiPattern converts Chi path params to canonical form.
 // {id} stays as {id}, {id:[0-9]+} -> {id}
 func normalizeChiPattern(pattern string) string {
@@ -132,10 +153,12 @@ func normalizeChiPattern(pattern string) string {
 	if len(pattern) > 1 && strings.HasSuffix(pattern, "/") {
 		pattern = strings.TrimRight(pattern, "/")
 	}
+	if pattern == "" {
+		pattern = "/"
+	}
 
 	// Remove regex constraints: {id:[0-9]+} -> {id}
-	re := regexp.MustCompile(`\{(\w+):[^}]+\}`)
-	pattern = re.ReplaceAllString(pattern, "{$1}")
+	pattern = chiConstraintPattern.ReplaceAllString(pattern, "{$1}")
 
 	return pattern
 }
@@ -147,12 +170,34 @@ func extractChiHandler(line, matchPrefix string) string {
 		return ""
 	}
 	rest := line[idx+len(matchPrefix):]
-	re := regexp.MustCompile(`\s*,\s*([a-zA-Z_][\w.]*(?:\.\w+)*)`)
-	m := re.FindStringSubmatch(rest)
+	m := chiHandlerPattern.FindStringSubmatch(rest)
 	if len(m) > 1 {
 		return m[1]
 	}
 	return ""
+}
+
+// countStructuralBraces counts braces that are structural Go code (not inside
+// string literals or backtick strings). This prevents route params like
+// {id:[0-9]+} inside strings from corrupting the brace depth count.
+func countStructuralBraces(line string, target byte) int {
+	count := 0
+	inDouble := false
+	inBack := false
+	for i := 0; i < len(line); i++ {
+		ch := line[i]
+		switch {
+		case ch == '\\' && inDouble:
+			i++ // skip escaped character
+		case ch == '"' && !inBack:
+			inDouble = !inDouble
+		case ch == '`' && !inDouble:
+			inBack = !inBack
+		case ch == target && !inDouble && !inBack:
+			count++
+		}
+	}
+	return count
 }
 
 // DetectChi checks if the file content looks like Chi framework code.

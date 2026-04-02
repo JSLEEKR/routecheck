@@ -173,6 +173,11 @@ func TestWriteJSON_NoIssues(t *testing.T) {
 	if out.Summary.Errors != 0 {
 		t.Errorf("errors = %d, want 0", out.Summary.Errors)
 	}
+
+	// Verify issues is [] not null
+	if !strings.Contains(buf.String(), `"issues": []`) {
+		t.Error("issues should be empty array [], not null")
+	}
 }
 
 func TestWriteJSON_WithIssues(t *testing.T) {

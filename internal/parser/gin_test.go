@@ -167,6 +167,33 @@ func main() {
 	}
 }
 
+func TestGinParser_Parse_Handle(t *testing.T) {
+	content := []byte(`
+package main
+import "github.com/gin-gonic/gin"
+func main() {
+	r := gin.Default()
+	r.Handle("GET", "/users", listUsers)
+	r.Handle("POST", "/users", createUser)
+}
+`)
+	p := &GinParser{}
+	result := p.Parse("main.go", content)
+
+	if len(result.Routes) != 2 {
+		t.Fatalf("expected 2 routes, got %d", len(result.Routes))
+	}
+	if result.Routes[0].Method != "GET" {
+		t.Errorf("route 0: method = %q, want GET", result.Routes[0].Method)
+	}
+	if result.Routes[0].Pattern != "/users" {
+		t.Errorf("route 0: pattern = %q, want /users", result.Routes[0].Pattern)
+	}
+	if result.Routes[1].Method != "POST" {
+		t.Errorf("route 1: method = %q, want POST", result.Routes[1].Method)
+	}
+}
+
 func TestGinParser_Parse_EmptyContent(t *testing.T) {
 	p := &GinParser{}
 	result := p.Parse("empty.go", []byte(""))

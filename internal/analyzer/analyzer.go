@@ -28,7 +28,6 @@ const (
 	IssueParamConflict  IssueType = "param_conflict"   // Different param names at same position
 	IssueDuplicate      IssueType = "duplicate"        // Exact same method+pattern registered twice
 	IssueMissingMethod  IssueType = "missing_method"   // Common patterns without expected methods
-	IssueUnreachable    IssueType = "unreachable"      // Route shadowed by a catch-all
 )
 
 // Issue represents a detected route problem.
@@ -61,10 +60,6 @@ func Analyze(routes []parser.Route) Result {
 		result.RoutesByMethod[r.Method]++
 		result.RoutesByFramework[r.Framework]++
 	}
-
-	// Build trie
-	t := trie.New()
-	t.InsertAll(routes)
 
 	// Run all checks
 	result.Issues = append(result.Issues, checkDuplicates(routes)...)

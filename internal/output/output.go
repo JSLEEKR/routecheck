@@ -76,6 +76,9 @@ func writeJSON(w io.Writer, result analyzer.Result, version string) error {
 		},
 	}
 
+	// Initialize to empty slice to emit [] instead of null in JSON
+	out.Issues = []JSONIssue{}
+
 	for _, issue := range result.Issues {
 		ji := JSONIssue{
 			Type:     string(issue.Type),

@@ -175,6 +175,89 @@ func TestChiParser_Parse_EmptyContent(t *testing.T) {
 	}
 }
 
+func TestChiParser_Parse_NestedRouteGroup(t *testing.T) {
+	content := []byte(`
+package main
+import "github.com/go-chi/chi/v5"
+func main() {
+	r := chi.NewRouter()
+	r.Route("/api", func(r chi.Router) {
+		r.Get("/inside", insideHandler)
+	})
+	r.Get("/outside", outsideHandler)
+}
+`)
+	p := &ChiParser{}
+	result := p.Parse("main.go", content)
+
+	if len(result.Routes) != 2 {
+		t.Fatalf("expected 2 routes, got %d", len(result.Routes))
+	}
+
+	if result.Routes[0].Pattern != "/api/inside" {
+		t.Errorf("route 0: pattern = %q, want /api/inside", result.Routes[0].Pattern)
+	}
+	if result.Routes[1].Pattern != "/outside" {
+		t.Errorf("route 1: pattern = %q, want /outside", result.Routes[1].Pattern)
+	}
+}
+
+func TestChiParser_Parse_DeeplyNestedRouteGroup(t *testing.T) {
+	content := []byte(`
+package main
+import "github.com/go-chi/chi/v5"
+func main() {
+	r := chi.NewRouter()
+	r.Route("/api", func(r chi.Router) {
+		r.Route("/v1", func(r chi.Router) {
+			r.Get("/users", listUsers)
+		})
+		r.Get("/health", healthCheck)
+	})
+	r.Get("/root", rootHandler)
+}
+`)
+	p := &ChiParser{}
+	result := p.Parse("main.go", content)
+
+	if len(result.Routes) != 3 {
+		t.Fatalf("expected 3 routes, got %d", len(result.Routes))
+	}
+
+	if result.Routes[0].Pattern != "/api/v1/users" {
+		t.Errorf("route 0: pattern = %q, want /api/v1/users", result.Routes[0].Pattern)
+	}
+	if result.Routes[1].Pattern != "/api/health" {
+		t.Errorf("route 1: pattern = %q, want /api/health", result.Routes[1].Pattern)
+	}
+	if result.Routes[2].Pattern != "/root" {
+		t.Errorf("route 2: pattern = %q, want /root", result.Routes[2].Pattern)
+	}
+}
+
+func TestCountStructuralBraces(t *testing.T) {
+	tests := []struct {
+		line   string
+		target byte
+		want   int
+	}{
+		{`r.Get("/users/{id}", handler)`, '{', 0},     // brace inside string literal = not structural
+		{`r.Get("/users/{id:[0-9]+}", h)`, '{', 0},   // regex constraint brace in string
+		{`func main() {`, '{', 1},
+		{`}`, '}', 1},
+		{`r.Route("/api", func(r chi.Router) {`, '{', 1},
+		{`})`, '}', 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.line, func(t *testing.T) {
+			got := countStructuralBraces(tt.line, tt.target)
+			if got != tt.want {
+				t.Errorf("countStructuralBraces(%q, %q) = %d, want %d", tt.line, string(tt.target), got, tt.want)
+			}
+		})
+	}
+}
+
 func TestNormalizeChiPattern(t *testing.T) {
 	tests := []struct {
 		input string

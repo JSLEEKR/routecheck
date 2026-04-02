@@ -64,6 +64,9 @@ func (p *ExpressParser) Parse(filename string, content []byte) ParseResult {
 	return result
 }
 
+// handlerPattern matches a comma followed by an identifier (handler name).
+var handlerPattern = regexp.MustCompile(`\s*,\s*([a-zA-Z_][\w.]*(?:\.\w+)*)`)
+
 // extractExpressHandler tries to extract the handler function name.
 func extractExpressHandler(line, matchPrefix string) string {
 	// Find what comes after the route path in the argument list
@@ -74,13 +77,15 @@ func extractExpressHandler(line, matchPrefix string) string {
 	rest := line[idx+len(matchPrefix):]
 
 	// Look for a comma followed by an identifier
-	re := regexp.MustCompile(`\s*,\s*([a-zA-Z_][\w.]*(?:\.\w+)*)`)
-	m := re.FindStringSubmatch(rest)
+	m := handlerPattern.FindStringSubmatch(rest)
 	if len(m) > 1 {
 		return m[1]
 	}
 	return ""
 }
+
+// expressParamPattern matches :param style parameters.
+var expressParamPattern = regexp.MustCompile(`:([a-zA-Z_]\w*)`)
 
 // normalizePattern converts Express-style params to a canonical form.
 // :id -> {id}, :userId -> {userId}
@@ -94,10 +99,12 @@ func normalizePattern(pattern string) string {
 	if len(pattern) > 1 && strings.HasSuffix(pattern, "/") {
 		pattern = strings.TrimRight(pattern, "/")
 	}
+	if pattern == "" {
+		pattern = "/"
+	}
 
 	// Convert :param to {param}
-	re := regexp.MustCompile(`:([a-zA-Z_]\w*)`)
-	pattern = re.ReplaceAllString(pattern, "{$1}")
+	pattern = expressParamPattern.ReplaceAllString(pattern, "{$1}")
 
 	return pattern
 }

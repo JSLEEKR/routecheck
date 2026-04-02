@@ -17,8 +17,10 @@ func (p *GinParser) Name() string { return "gin" }
 //	group.POST("/items/:id", createItem)
 //	router.Any("/health", healthCheck)
 var ginPatterns = []*regexp.Regexp{
-	// variable.METHOD("path", handler)
-	regexp.MustCompile(`(\w+)\s*\.\s*(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS|Any|Handle)\s*\(\s*"([^"]+)"`),
+	// variable.METHOD("path", handler) — standard methods + Any
+	regexp.MustCompile(`(\w+)\s*\.\s*(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS|Any)\s*\(\s*"([^"]+)"`),
+	// variable.Handle("METHOD", "path", handler) — Handle takes method as first arg
+	regexp.MustCompile(`(\w+)\s*\.\s*Handle\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)"`),
 }
 
 // ginGroupPattern matches route group definitions:
@@ -73,10 +75,6 @@ func (p *GinParser) Parse(filename string, content []byte) ParseResult {
 				if method == "ANY" {
 					method = "ALL"
 				}
-				if method == "HANDLE" {
-					// Handle takes method as first arg, skip for simplicity
-					method = "ALL"
-				}
 
 				// Apply group prefix
 				fullPath := routePath
@@ -102,6 +100,13 @@ func (p *GinParser) Parse(filename string, content []byte) ParseResult {
 	return result
 }
 
+// Pre-compiled patterns for Gin normalization and handler extraction.
+var (
+	ginParamPattern   = regexp.MustCompile(`:([a-zA-Z_]\w*)`)
+	ginWildPattern    = regexp.MustCompile(`\*([a-zA-Z_]\w*)`)
+	ginHandlerPattern = regexp.MustCompile(`\s*,\s*([a-zA-Z_][\w.]*(?:\.\w+)*)`)
+)
+
 // normalizeGinPattern converts Gin params to canonical form.
 // :id -> {id}, *filepath -> {filepath}
 func normalizeGinPattern(pattern string) string {
@@ -112,14 +117,15 @@ func normalizeGinPattern(pattern string) string {
 	if len(pattern) > 1 && strings.HasSuffix(pattern, "/") {
 		pattern = strings.TrimRight(pattern, "/")
 	}
+	if pattern == "" {
+		pattern = "/"
+	}
 
 	// :param -> {param}
-	re := regexp.MustCompile(`:([a-zA-Z_]\w*)`)
-	pattern = re.ReplaceAllString(pattern, "{$1}")
+	pattern = ginParamPattern.ReplaceAllString(pattern, "{$1}")
 
 	// *param -> {param} (wildcard/catch-all)
-	reWild := regexp.MustCompile(`\*([a-zA-Z_]\w*)`)
-	pattern = reWild.ReplaceAllString(pattern, "{$1}")
+	pattern = ginWildPattern.ReplaceAllString(pattern, "{$1}")
 
 	return pattern
 }
@@ -132,8 +138,7 @@ func extractGinHandler(line, matchPrefix string) string {
 	}
 	rest := line[idx+len(matchPrefix):]
 
-	re := regexp.MustCompile(`\s*,\s*([a-zA-Z_][\w.]*(?:\.\w+)*)`)
-	m := re.FindStringSubmatch(rest)
+	m := ginHandlerPattern.FindStringSubmatch(rest)
 	if len(m) > 1 {
 		return m[1]
 	}
@@ -147,7 +152,6 @@ func DetectGin(content []byte) bool {
 		`"github.com/gin-gonic/gin"`,
 		"gin.Default()",
 		"gin.New()",
-		".Group(",
 	}
 	for _, ind := range indicators {
 		if strings.Contains(s, ind) {

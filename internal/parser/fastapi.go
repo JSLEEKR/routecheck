@@ -138,6 +138,13 @@ func (p *FastAPIParser) Parse(filename string, content []byte) ParseResult {
 	return result
 }
 
+// Pre-compiled patterns for FastAPI normalization and extraction.
+var (
+	fastapiTypePattern    = regexp.MustCompile(`\{(\w+):[^}]+\}`)
+	fastapiHandlerPattern = regexp.MustCompile(`(?:async\s+)?def\s+(\w+)`)
+	fastapiMethodsPattern = regexp.MustCompile(`methods\s*=\s*\[([^\]]+)\]`)
+)
+
 // normalizeFastAPIPattern converts FastAPI path params to canonical form.
 // {item_id} stays as {item_id}, {item_id:int} -> {item_id}
 func normalizeFastAPIPattern(pattern string) string {
@@ -148,18 +155,19 @@ func normalizeFastAPIPattern(pattern string) string {
 	if len(pattern) > 1 && strings.HasSuffix(pattern, "/") {
 		pattern = strings.TrimRight(pattern, "/")
 	}
+	if pattern == "" {
+		pattern = "/"
+	}
 
 	// Remove type annotations: {id:int} -> {id}
-	re := regexp.MustCompile(`\{(\w+):[^}]+\}`)
-	pattern = re.ReplaceAllString(pattern, "{$1}")
+	pattern = fastapiTypePattern.ReplaceAllString(pattern, "{$1}")
 
 	return pattern
 }
 
 // extractFastAPIHandler extracts the function name from def/async def lines.
 func extractFastAPIHandler(line string) string {
-	re := regexp.MustCompile(`(?:async\s+)?def\s+(\w+)`)
-	m := re.FindStringSubmatch(line)
+	m := fastapiHandlerPattern.FindStringSubmatch(line)
 	if len(m) > 1 {
 		return m[1]
 	}
@@ -168,8 +176,7 @@ func extractFastAPIHandler(line string) string {
 
 // extractFastAPIMethods extracts methods from api_route decorator.
 func extractFastAPIMethods(line string) []string {
-	re := regexp.MustCompile(`methods\s*=\s*\[([^\]]+)\]`)
-	m := re.FindStringSubmatch(line)
+	m := fastapiMethodsPattern.FindStringSubmatch(line)
 	if len(m) < 2 {
 		return nil
 	}

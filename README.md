@@ -1,11 +1,11 @@
-[![Go](https://img.shields.io/badge/Go-1.21+-00ADD8?style=for-the-badge&logo=go&logoColor=white)](https://golang.org)
+[![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?style=for-the-badge&logo=go&logoColor=white)](https://golang.org)
 [![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
-[![Tests](https://img.shields.io/badge/Tests-157+-success?style=for-the-badge)](https://github.com/JSLEEKR/routecheck)
+[![Tests](https://img.shields.io/badge/Tests-161+-success?style=for-the-badge)](https://github.com/JSLEEKR/routecheck)
 [![CI-Friendly](https://img.shields.io/badge/CI-Friendly-blue?style=for-the-badge)](https://github.com/JSLEEKR/routecheck)
 
 # routecheck
 
-**Static analysis for API routes.** Parse route definitions across multiple web frameworks, detect conflicts, shadowed routes, missing methods, and unreachable patterns. Single binary, zero runtime dependencies, CI-friendly.
+**Static analysis for API routes.** Parse route definitions across multiple web frameworks, detect conflicts, shadowed routes, duplicate registrations, parameter name conflicts, and missing methods. Single binary, zero runtime dependencies, CI-friendly.
 
 ## Why This Exists
 
@@ -230,7 +230,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.21'
+          go-version: '1.26'
       - run: go install github.com/JSLEEKR/routecheck/cmd/routecheck@latest
       - run: routecheck --strict --format json src/ > routecheck-report.json
       - name: Check for issues
@@ -242,7 +242,7 @@ jobs:
 ```yaml
 routecheck:
   stage: lint
-  image: golang:1.21
+  image: golang:1.26
   script:
     - go install github.com/JSLEEKR/routecheck/cmd/routecheck@latest
     - routecheck --strict .
